@@ -31,8 +31,8 @@ function renderTable(data, container) {
 
 function renderTableString(data) {
   if (!data.length) return '<p>No data available.</p>';
-    // Lọc bỏ các cột creationAt, updatedAt
-    const keys = Object.keys(data[0]).filter(k => k !== 'creationAt' && k !== 'updatedAt');
+    // Hiển thị tất cả các cột, bao gồm cả creationAt, updatedAt
+    const keys = Object.keys(data[0]);
   let html = '<table><thead><tr>';
   html += keys.map(k => `<th>${k}</th>`).join('');
   html += '</tr></thead><tbody>';
