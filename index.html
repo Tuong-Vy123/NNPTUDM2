@@ -5,23 +5,219 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Quản lý Sản phẩm</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #fff; }
+        .table th, .table td { vertical-align: middle; }
+        .strike { text-decoration: line-through; color: #888; }
+    </style>
 </head>
 <body>
     <div class="container mt-4">
-        <h1 class="mb-4">Quản lý Sản phẩm</h1>
-        <div class="row mb-3">
-            <div class="col-md-6">
-                <input type="text" id="searchInput" class="form-control" placeholder="Tìm theo tên..." oninput="onChanged()">
+        <h2>Posts</h2>
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>id</th>
+                    <th>title</th>
+                    <th>views</th>
+                    <th>actions</th>
+                </tr>
+            </thead>
+            <tbody id="posts-tbody"></tbody>
+        </table>
+        <form id="postForm" class="row g-2 mb-4">
+            <div class="col-auto">
+                <input type="text" class="form-control" id="postId" placeholder="id (để trống khi tạo mới)">
             </div>
-            <div class="col-md-6 text-end">
-                <div class="btn-group" role="group">
-                    <button class="btn btn-outline-primary" onclick="sortBy('title')">Sắp xếp Tên <span id="sortTitleIcon"></span></button>
-                    <button class="btn btn-outline-success" onclick="sortBy('price')">Sắp xếp Giá <span id="sortPriceIcon"></span></button>
-                </div>
+            <div class="col-auto">
+                <input type="text" class="form-control" id="postTitle" placeholder="title">
             </div>
-        </div>
-        <div id="data-container">Loading...</div>
+            <div class="col-auto">
+                <input type="text" class="form-control" id="postViews" placeholder="views">
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-primary" onclick="savePost()">Save</button>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-secondary" onclick="clearPostForm()">Clear</button>
+            </div>
+        </form>
+
+        <h2>Comments</h2>
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>id</th>
+                    <th>text</th>
+                    <th>postId</th>
+                    <th>actions</th>
+                </tr>
+            </thead>
+            <tbody id="comments-tbody"></tbody>
+        </table>
+        <form id="commentForm" class="row g-2 mb-4">
+            <div class="col-auto">
+                <input type="text" class="form-control" id="commentId" placeholder="id (để trống khi tạo mới)">
+            </div>
+            <div class="col-auto">
+                <input type="text" class="form-control" id="commentText" placeholder="text">
+            </div>
+            <div class="col-auto">
+                <input type="text" class="form-control" id="commentPostId" placeholder="postId">
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-primary" onclick="saveComment()">Save</button>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-secondary" onclick="clearCommentForm()">Clear</button>
+            </div>
+        </form>
     </div>
     <script src="script.js"></script>
+    <script>
+    // Hiển thị bảng Posts
+    function renderPostsTable() {
+        fetch('http://localhost:3000/posts')
+        .then(res => res.json())
+        .then(posts => {
+            let html = '';
+            posts.forEach(post => {
+                const isDel = post.isDeleted;
+                let trClass = isDel ? 'strike' : '';
+                html += `<tr class="${trClass}">`;
+                html += `<td>${post.id}</td><td>${post.title || ''}</td><td>${post.views || ''}</td>`;
+                html += `<td>`;
+                html += `<button class='btn btn-sm btn-primary' onclick='editPost(${JSON.stringify(post.id)})'>Edit</button> `;
+                if (!isDel) html += `<button class='btn btn-sm btn-danger' onclick='deletePost(${JSON.stringify(post.id)})'>Xóa mềm</button>`;
+                else html += `<button class='btn btn-sm btn-secondary' disabled>Đã xóa</button>`;
+                html += `</td></tr>`;
+            });
+            document.getElementById('posts-tbody').innerHTML = html;
+        });
+    }
+    // Hiển thị bảng Comments
+    function renderCommentsTable() {
+        fetch('http://localhost:3000/comments')
+        .then(res => res.json())
+        .then(comments => {
+            let html = '';
+            comments.forEach(cmt => {
+                const isDel = cmt.isDeleted;
+                let trClass = isDel ? 'strike' : '';
+                html += `<tr class="${trClass}">`;
+                html += `<td>${cmt.id}</td><td>${cmt.text || ''}</td><td>${cmt.postId || ''}</td>`;
+                html += `<td>`;
+                html += `<button class='btn btn-sm btn-primary' onclick='editComment(${JSON.stringify(cmt.id)})'>Edit</button> `;
+                if (!isDel) html += `<button class='btn btn-sm btn-danger' onclick='deleteComment(${JSON.stringify(cmt.id)})'>Xóa mềm</button>`;
+                else html += `<button class='btn btn-sm btn-secondary' disabled>Đã xóa</button>`;
+                html += `</td></tr>`;
+            });
+            document.getElementById('comments-tbody').innerHTML = html;
+        });
+    }
+    // CRUD Posts
+    async function savePost() {
+        const id = document.getElementById('postId').value.trim();
+        const title = document.getElementById('postTitle').value.trim();
+        const views = document.getElementById('postViews').value.trim();
+        if (!title || !views) { alert('Vui lòng nhập đầy đủ title và views!'); return; }
+        let posts = await (await fetch('http://localhost:3000/posts')).json();
+        let postMaxId = posts.reduce((max, item) => { let idNum = parseInt(item.id); return (!isNaN(idNum) && idNum > max) ? idNum : max; }, 0);
+        if (window.editingPostId) {
+            await fetch(`http://localhost:3000/posts/${window.editingPostId}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: window.editingPostId, title, views })
+            });
+            window.editingPostId = null;
+        } else {
+            let newId = (postMaxId + 1).toString();
+            await fetch('http://localhost:3000/posts', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: newId, title, views })
+            });
+        }
+        renderPostsTable();
+        clearPostForm();
+    }
+    function clearPostForm() {
+        document.getElementById('postId').value = '';
+        document.getElementById('postTitle').value = '';
+        document.getElementById('postViews').value = '';
+        window.editingPostId = null;
+    }
+    function editPost(id) {
+        fetch('http://localhost:3000/posts/' + id)
+        .then(res => res.json())
+        .then(post => {
+            document.getElementById('postId').value = post.id;
+            document.getElementById('postTitle').value = post.title;
+            document.getElementById('postViews').value = post.views;
+            window.editingPostId = post.id;
+        });
+    }
+    async function deletePost(id) {
+        if (!confirm('Bạn có chắc muốn xóa mềm post này?')) return;
+        await fetch(`http://localhost:3000/posts/${id}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isDeleted: true })
+        });
+        renderPostsTable();
+        clearPostForm();
+    }
+    // CRUD Comments
+    async function saveComment() {
+        const id = document.getElementById('commentId').value.trim();
+        const text = document.getElementById('commentText').value.trim();
+        const postId = document.getElementById('commentPostId').value.trim();
+        if (!text || !postId) { alert('Vui lòng nhập đầy đủ text và postId!'); return; }
+        let comments = await (await fetch('http://localhost:3000/comments')).json();
+        let commentMaxId = comments.reduce((max, item) => { let idNum = parseInt(item.id); return (!isNaN(idNum) && idNum > max) ? idNum : max; }, 0);
+        if (window.editingCommentId) {
+            await fetch(`http://localhost:3000/comments/${window.editingCommentId}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: window.editingCommentId, text, postId })
+            });
+            window.editingCommentId = null;
+        } else {
+            let newId = (commentMaxId + 1).toString();
+            await fetch('http://localhost:3000/comments', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: newId, text, postId })
+            });
+        }
+        renderCommentsTable();
+        clearCommentForm();
+    }
+    function clearCommentForm() {
+        document.getElementById('commentId').value = '';
+        document.getElementById('commentText').value = '';
+        document.getElementById('commentPostId').value = '';
+        window.editingCommentId = null;
+    }
+    function editComment(id) {
+        fetch('http://localhost:3000/comments/' + id)
+        .then(res => res.json())
+        .then(cmt => {
+            document.getElementById('commentId').value = cmt.id;
+            document.getElementById('commentText').value = cmt.text;
+            document.getElementById('commentPostId').value = cmt.postId;
+            window.editingCommentId = cmt.id;
+        });
+    }
+    async function deleteComment(id) {
+        if (!confirm('Bạn có chắc muốn xóa mềm comment này?')) return;
+        await fetch(`http://localhost:3000/comments/${id}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isDeleted: true })
+        });
+        renderCommentsTable();
+        clearCommentForm();
+    }
+    // Khởi tạo bảng khi load trang
+    window.onload = function() {
+        renderPostsTable();
+        renderCommentsTable();
+    };
+    </script>
 </body>
 </html>
